@@ -90,35 +90,44 @@ function leafEqual(a: unknown, b: unknown): boolean {
  * @internal
  */
 export function deepEqual(a: unknown, b: unknown): boolean {
-  const seen = new Map<object, Set<object>>();
-  const stack: Array<[unknown, unknown]> = [[a, b]];
-  for (let pair = stack.pop(); pair !== undefined; pair = stack.pop()) {
-    const [x, y] = pair;
-    const containerX = isContainer(x);
-    const containerY = isContainer(y);
-    if (!containerX || !containerY) {
-      if (containerX !== containerY || !leafEqual(x, y)) return false;
+  // What each container was compared with: one other in almost all data, so a set is made for the second only.
+  const seen = new Map<object, object>();
+  const others = new Map<object, Set<object>>();
+  // Pairs of objects still to compare, `x` before `y`. Plain values are compared where they are met.
+  const stack: unknown[] = [];
+  const differs = (x: unknown, y: unknown): boolean => {
+    if (Object.is(x, y)) return false;
+    if (typeof x !== "object" || typeof y !== "object") return true;
+    stack.push(x, y);
+    return false;
+  };
+  if (differs(a, b)) return false;
+  while (stack.length > 0) {
+    const y = stack.pop();
+    const x = stack.pop();
+    if (!isContainer(x) || !isContainer(y)) {
+      if (isContainer(x) || isContainer(y) || !leafEqual(x, y)) return false;
       continue;
     }
-    if (x === y) continue;
     if (Array.isArray(x) !== Array.isArray(y)) return false;
-    let known = seen.get(x);
-    if (known === undefined) {
-      known = new Set();
-      seen.set(x, known);
+    const first = seen.get(x);
+    if (first === undefined) seen.set(x, y);
+    else if (first === y) continue;
+    else {
+      const known = others.get(x) ?? new Set<object>();
+      if (known.has(y)) continue;
+      others.set(x, known.add(y));
     }
-    if (known.has(y)) continue;
-    known.add(y);
     if (Array.isArray(x) && Array.isArray(y)) {
       if (x.length !== y.length) return false;
-      for (let index = 0; index < x.length; index += 1) stack.push([x[index], y[index]]);
+      for (let index = 0; index < x.length; index += 1)
+        if (differs(x[index], y[index])) return false;
       continue;
     }
-    const keysX = Object.keys(x);
     // A key holding `undefined` is the same as a missing key: forms treat them alike.
-    const keysY = Object.keys(y);
-    for (const key of keysX) stack.push([ownValue(x, key), ownValue(y, key)]);
-    for (const key of keysY) if (!Object.hasOwn(x, key)) stack.push([undefined, ownValue(y, key)]);
+    for (const key of Object.keys(x)) if (differs(ownValue(x, key), ownValue(y, key))) return false;
+    for (const key of Object.keys(y))
+      if (!Object.hasOwn(x, key) && differs(undefined, ownValue(y, key))) return false;
   }
   return true;
 }

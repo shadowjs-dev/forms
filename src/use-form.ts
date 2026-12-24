@@ -38,6 +38,7 @@ import {
   type Core,
   defaultAtParts,
   indexPathOf,
+  isFormDirty,
   isUnder,
   keyOfSegments,
   type Loc,
@@ -293,6 +294,7 @@ export function useForm<
     boundKeys: new Set(),
     boundElements: new WeakSet(),
     version: new Cell(0),
+    dirtiness: { version: -1, dirty: false },
     shape: new Cell(0),
     meta: new Cell(0),
     invalidCount: new Cell(0),
@@ -392,7 +394,6 @@ export function useForm<
   };
   if (owner !== null) onCleanup(dispose);
 
-  const dirtyCache: { version: number; result: boolean } = { version: -1, result: false };
   const focusFirst = (): boolean =>
     typeof document === "undefined" ? false : focusFirstProblem(core);
 
@@ -474,14 +475,7 @@ export function useForm<
 
     isValid: () =>
       core.invalidCount.get() === 0 && core.excludedCount.get() === 0 && !core.unknown.get(),
-    isDirty() {
-      const version = core.version.get();
-      if (dirtyCache.version !== version) {
-        dirtyCache.version = version;
-        dirtyCache.result = !deepEqual(core.raw(), core.defaults);
-      }
-      return dirtyCache.result;
-    },
+    isDirty: () => isFormDirty(core),
     isTouched: () => core.touchedCount.get() > 0,
     isSubmitting: () => core.submitting.get(),
     isValidating: () => core.validatingCount.get() > 0 || core.schemaPending.get(),

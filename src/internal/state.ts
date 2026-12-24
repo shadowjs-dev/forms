@@ -266,6 +266,8 @@ export interface Core {
 
   /** Values changed (any write). */
   readonly version: Cell<number>;
+  /** The answer of {@link isFormDirty} and the version it belongs to. */
+  readonly dirtiness: { version: number; dirty: boolean };
   /** A container appeared, disappeared or changed kind. */
   readonly shape: Cell<number>;
   /** Shown problems, touched flags or row order changed: aggregate readers listen. */
@@ -586,6 +588,20 @@ export function defaultAtParts(core: Core, parts: readonly Part[]): unknown {
 }
 
 /**
+ * Whether any value differs from its default. Compared once per change of the form, whoever asks. Tracks the version.
+ * @internal
+ */
+export function isFormDirty(core: Core): boolean {
+  const version = core.version.get();
+  const known = core.dirtiness;
+  if (known.version !== version) {
+    known.version = version;
+    known.dirty = !deepEqual(core.raw(), core.defaults);
+  }
+  return known.dirty;
+}
+
+/**
  * Whether a record is dirty, given its current value. A value that differs from its own default
  * (a row compares with its origin, see {@link defaultOf}) is dirty only while the form is: a list
  * that equals its defaults as a whole is clean, so none of its rows or fields is dirty either (the
@@ -595,8 +611,7 @@ export function defaultAtParts(core: Core, parts: readonly Part[]): unknown {
  */
 export function isDirtyAgainstDefault(core: Core, rec: Rec, value: unknown): boolean {
   if (deepEqual(value, defaultOf(core, rec))) return false;
-  core.version.get();
-  return !deepEqual(core.raw(), core.defaults);
+  return isFormDirty(core);
 }
 
 // ---------------------------------------------------------------------------------------------

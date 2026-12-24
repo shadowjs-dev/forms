@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0
+
+### Security
+
+- `formDataToValues` and `parseFormData`: a posted name may have at most 64 steps, and the names of one post may together leave at most 10,000 empty list slots (or `maxFields`, when that is more). One field name of a few hundred kilobytes made the server allocate a gigabyte. Refused names go to `onSkip`.
+
+### Changed
+
+- The dirty check of a whole form runs once per change, whoever asks. Each edited field that shows its dirty state repeated it: with 200 of them a keystroke costs half as much.
+
 ## 1.3.0
 
 ### Changed

@@ -8,7 +8,7 @@ import { isContainer, leafPaths } from "./data";
 import { emptyOf } from "./internal/empty";
 import { type FlatIssue, flattenIssues } from "./internal/issues";
 import { isPromiseLike } from "./internal/promise";
-import { FormPathError, getIn, parsePath, type Segment, setIn } from "./path";
+import { FormPathError, getIn, MAX_FILL, parsePath, type Segment, setIn, setWithin } from "./path";
 import { issuesToErrors } from "./server-issues";
 import type { StandardSchemaV1 } from "./standard-schema";
 import type { EmptyValue, IssueInput } from "./types";
@@ -55,6 +55,9 @@ export interface FormDataOptions {
  * @since 1.0.0
  */
 export type FormEntries = Iterable<[string, FormDataEntryValue | string]>;
+
+/** The most steps a posted name may have: past any real form, and shallow enough for code that walks the values. */
+const MAX_DEPTH = 64;
 
 function entriesOf(data: FormData | URLSearchParams | FormEntries): FormEntries {
   return data instanceof FormData || data instanceof URLSearchParams ? data.entries() : data;
@@ -144,7 +147,8 @@ function coerce(
 /**
  * Turns a form post into nested values. Names are field paths: `email`, `user.emails.0.address`
  * or `lines[0].sku`. Repeated names become a list. Names outside the path grammar (reserved keys
- * such as `__proto__`, odd characters) are skipped, never written. An empty file input (a file
+ * such as `__proto__`, odd characters, more than 64 steps) are skipped, never written, and so is a name whose index
+ * leaves too many empty list slots before it. An empty file input (a file
  * with no name and no content) is `undefined`. Pure: safe in server code.
  *
  * @param data A `FormData`, `URLSearchParams` or a list of name/value pairs.
@@ -193,6 +197,11 @@ export function formDataToValues(
     let segments: Segment[];
     try {
       segments = [...parsePath(name)];
+      if (segments.length > MAX_DEPTH) {
+        throw new FormPathError(
+          __DEV__ ? `a name has more than ${MAX_DEPTH} steps` : "FORMS_PATH_8",
+        );
+      }
     } catch (error) {
       if (!(error instanceof TypeError)) throw error;
       options.onSkip?.(name, error);
@@ -205,6 +214,8 @@ export function formDataToValues(
   }
   const result: Record<string, unknown> = {};
   const defaults = options.defaults;
+  // Empty list slots all the names together may add: without a total, a small post fills millions.
+  let room = Math.max(MAX_FILL, limit);
   for (const [name, group] of groups) {
     const shape = shapeAt(defaults, group.segments);
     let value: unknown;
@@ -223,7 +234,7 @@ export function formDataToValues(
       if (isContainer(getIn(result, group.segments))) {
         throw new FormPathError(__DEV__ ? `"${name}" clashes with another name` : "FORMS_CLASH");
       }
-      setIn(result, group.segments, value);
+      room -= setWithin(result, group.segments, value, Math.min(MAX_FILL, room));
     } catch (error) {
       if (!(error instanceof FormPathError)) throw error;
       options.onSkip?.(name, error);

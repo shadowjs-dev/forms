@@ -321,10 +321,11 @@ function containerFor(next: Segment | undefined): object {
 }
 
 /**
- * Throws if `setIn` would refuse this path, without writing anything: a refused write changes
+ * Throws if the write would be refused, without writing anything: a refused write changes
  * nothing. It mirrors the write loop, including the empty containers it would create.
+ * @returns How many `undefined` slots the write adds.
  */
-function checkWritable(root: object, segments: readonly Segment[]): void {
+function checkWritable(root: object, segments: readonly Segment[], room: number): number {
   if (segments.length === 0)
     throw new FormPathError(__DEV__ ? "cannot write the root" : "FORMS_PATH_5");
   for (const segment of segments) {
@@ -336,6 +337,7 @@ function checkWritable(root: object, segments: readonly Segment[]): void {
   }
   let current: object = root;
   let fresh = false;
+  let filled = 0;
   for (const [depth, segment] of segments.entries()) {
     const holder = current;
     if (Array.isArray(holder)) {
@@ -346,16 +348,20 @@ function checkWritable(root: object, segments: readonly Segment[]): void {
             : "FORMS_PATH_4",
         );
       }
-      const length = fresh ? 0 : holder.length;
-      if (segment - length > MAX_FILL) {
+      const gap = segment - (fresh ? 0 : holder.length);
+      if (gap > 0) filled += gap;
+      // Each list of a nested path may be within the limit while all of them together are not.
+      if (gap > MAX_FILL || filled > room) {
         throw new FormPathError(
           __DEV__
-            ? `index ${segment} is more than ${MAX_FILL} past the end of ${label(segments, depth)}`
+            ? gap > MAX_FILL
+              ? `index ${segment} is more than ${MAX_FILL} past the end of ${label(segments, depth)}`
+              : `the indexes up to ${label(segments, depth)} leave too many empty slots`
             : "FORMS_PATH_2",
         );
       }
     }
-    if (depth === segments.length - 1) return;
+    if (depth === segments.length - 1) break;
     const next = segments[depth + 1];
     const existing: unknown =
       isRecord(holder) && !fresh && Object.hasOwn(holder, String(segment))
@@ -371,6 +377,7 @@ function checkWritable(root: object, segments: readonly Segment[]): void {
       current = existing;
     }
   }
+  return filled;
 }
 
 /**
@@ -397,7 +404,23 @@ function checkWritable(root: object, segments: readonly Segment[]): void {
  * @since 1.0.0
  */
 export function setIn(draft: object, segments: readonly Segment[], value: unknown): void {
-  checkWritable(draft, segments);
+  setWithin(draft, segments, value, Infinity);
+}
+
+/**
+ * {@link setIn} with the number of empty slots the write may still add, for a caller that makes many writes from input
+ * it does not trust. Not exported from a package entry.
+ * @param room The most slots to fill.
+ * @returns How many were filled.
+ * @internal
+ */
+export function setWithin(
+  draft: object,
+  segments: readonly Segment[],
+  value: unknown,
+  room: number,
+): number {
+  const filled = checkWritable(draft, segments, room);
   let current: unknown = draft;
   for (let depth = 0; depth < segments.length - 1; depth += 1) {
     const key = String(segments[depth]);
@@ -412,6 +435,7 @@ export function setIn(draft: object, segments: readonly Segment[], value: unknow
   }
   const last = segments.length - 1;
   assignAt(asRecord(current, segments, last), String(segments[last]), value);
+  return filled;
 }
 
 /**

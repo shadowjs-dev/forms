@@ -549,12 +549,13 @@ For the errors in the table below, a production build keeps a short code instead
 | `FORMS_NOT_1` | "…" is not an array |
 | `FORMS_NOT_2` | standardSchema() needs a Standard Schema (an object with `~standard.validate`) |
 | `FORMS_PATH_1` | a path must be a non-empty string / cannot format an empty path |
-| `FORMS_PATH_2` | index … is more than … past the end of … |
+| `FORMS_PATH_2` | index … is more than … past the end of … / the indexes up to … leave too many empty slots |
 | `FORMS_PATH_3` | … is not an array index |
 | `FORMS_PATH_4` | "…" is not an array index in … |
 | `FORMS_PATH_5` | cannot write the root |
 | `FORMS_PATH_6` | … is not an object or array |
 | `FORMS_PATH_7` | … in "…" |
+| `FORMS_PATH_8` | a name has more than … steps |
 | `FORMS_ROW_1` | "…" has no row at … |
 | `FORMS_ROW_2` | "…" has no row "…" |
 | `FORMS_SCHEMA` | `schema` is now `resolver: standardSchema(schema)` (@shadow-js/forms/standard-schema) |
@@ -567,7 +568,7 @@ For the errors in the table below, a production build keeps a short code instead
 ## Dependencies
 
 - Runtime: none.
-- Peers: `@shadow-js/core` and `@shadow-js/web` `^1.3.0`: reactive state and the renderer the field components use.
+- Peers: `@shadow-js/core` and `@shadow-js/web` `^1.4.0`: reactive state and the renderer the field components use.
 
 ## Types
 
