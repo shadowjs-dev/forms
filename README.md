@@ -568,7 +568,7 @@ For the errors in the table below, a production build keeps a short code instead
 ## Dependencies
 
 - Runtime: none.
-- Peers: `@shadow-js/core` and `@shadow-js/web` `^1.4.0`: reactive state and the renderer the field components use.
+- Peers: `@shadow-js/core` and `@shadow-js/web` `^1.4.1`: reactive state and the renderer the field components use.
 
 ## Types
 
